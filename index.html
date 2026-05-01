@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Phantom Kafe</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial;
+    background: black;
+    color: white;
+    overflow: hidden;
+}
+
+#warning {
+    position: fixed;
+    inset: 0;
+    background: black;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+#game {
+    display: none;
+    width: 420px;
+    margin: auto;
+    background: white;
+    color: black;
+    padding: 20px;
+    border-radius: 10px;
+    margin-top: 40px;
+    filter: grayscale(1) contrast(1.2);
+}
+
+button { margin: 5px; padding: 10px; }
+
+#customer {
+    font-size: 18px;
+    margin: 15px 0;
+}
+
+.glitch {
+    position: fixed;
+    inset: 0;
+    background: white;
+    opacity: 0;
+    pointer-events: none;
+}
+
+#jumpscare {
+    position: fixed;
+    inset: 0;
+    background: black;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+}
+
+#scareFace {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    animation: shake 0.05s infinite;
+    filter: contrast(2) brightness(0.5) grayscale(1);
+}
+
+#eyeOverlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.eye {
+    position: absolute;
+    width: 60px;
+    height: 35px;
+    background: red;
+    border-radius: 50%;
+    box-shadow: 0 0 30px red, 0 0 80px red;
+}
+
+@keyframes shake {
+    0% {transform: translate(0,0);}
+    25% {transform: translate(8px,4px);}
+    50% {transform: translate(-8px,5px);}
+    75% {transform: translate(5px,-5px);}
+    100% {transform: translate(0,0);}
+}
+</style>
+</head>
+
+<body>
+
+<div id="warning">
+    <h1>UYARI</h1>
+    <p>Rahatsız edici içerik</p>
+    <button onclick="startGame()">Başla</button>
+</div>
+
+<div class="glitch" id="glitch"></div>
+
+<div id="game">
+    <h2>PHANTOM KAFE</h2>
+
+    <div id="money">₺ 0</div>
+    <div id="customer">...</div>
+
+    <button onclick="newCustomer()">Yeni Müşteri</button>
+    <button onclick="serve('kahve')">Kahve</button>
+    <button onclick="serve('çay')">Çay</button>
+    <button onclick="serve('latte')">Latte</button>
+</div>
+
+<div id="jumpscare">
+    <div id="eyeOverlay"></div>
+    <img id="scareFace">
+</div>
+
+<script>
+
+let money = 0;
+let currentOrder = null;
+let audioCtx;
+
+const drinks = ["kahve","çay","latte"];
+
+function startGame(){
+    document.getElementById("warning").style.display="none";
+    document.getElementById("game").style.display="block";
+
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    introSound();
+}
+
+function newCustomer(){
+    currentOrder = drinks[Math.floor(Math.random()*3)];
+    document.getElementById("customer").innerText =
+        "Müşteri: " + currentOrder + " istiyor";
+}
+
+function serve(d){
+    if(!currentOrder) return;
+
+    if(d === currentOrder){
+        money += 10;
+        document.getElementById("money").innerText = "₺ " + money;
+        successSound();
+    } else {
+        audioCtx.suspend();
+
+        setTimeout(()=>{
+            glitch();
+            distortion();
+            showJumpscare();
+        }, 350);
+    }
+
+    currentOrder = null;
+    document.getElementById("customer").innerText = "...";
+}
+
+function glitch(){
+    const g = document.getElementById("glitch");
+    g.style.opacity = 0.6;
+    setTimeout(()=> g.style.opacity = 0, 120);
+}
+
+function distortion(){
+    document.body.style.filter = "contrast(2.5) hue-rotate(180deg) blur(2px)";
+    setTimeout(()=> document.body.style.filter = "", 700);
+}
+
+/* JUMPSCARE: SES ÖNCE, GÖRSEL SONRA */
+function showJumpscare(){
+    const j = document.getElementById("jumpscare");
+    const img = document.getElementById("scareFace");
+
+    img.src = "https://upload.wikimedia.org/wikipedia/commons/f/f4/The_Scream.jpg";
+
+    document.getElementById("eyeOverlay").innerHTML = `
+        <div class="eye" style="top:30%; left:35%"></div>
+        <div class="eye" style="top:30%; right:35%"></div>
+    `;
+
+    // 1) SES HEMEN BAŞLAR
+    aaaaScreamSound();
+
+    // 2) SONRA GÖRSEL GELİR
+    setTimeout(() => {
+        j.style.display = "flex";
+    }, 600);
+
+    // kapanış
+    setTimeout(()=>{
+        j.style.display = "none";
+        document.getElementById("eyeOverlay").innerHTML = "";
+        audioCtx.resume();
+    }, 1200);
+}
+
+/* AAAAA SES */
+function aaaaScreamSound(){
+    const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 1.0, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    for(let i=0;i<data.length;i++){
+        let t = i / data.length;
+
+        let tone = Math.sin(2 * Math.PI * 850 * t);
+        let harsh = Math.sin(2 * Math.PI * 1300 * t);
+        let noise = (Math.random() * 2 - 1) * 0.8;
+
+        data[i] =
+            (tone * 0.7 + harsh * 0.5 + noise * 0.9) *
+            Math.exp(-t * 1.8);
+    }
+
+    const src = audioCtx.createBufferSource();
+    const gain = audioCtx.createGain();
+
+    gain.gain.value = 6;
+
+    src.buffer = buffer;
+    src.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    src.start();
+}
+
+/* intro */
+function introSound(){
+    const notes = [523.25, 220, 523.25, 220];
+    let i = 0;
+
+    function play(){
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+
+        o.type = "sine";
+        o.frequency.value = notes[i];
+
+        const t = audioCtx.currentTime;
+
+        g.gain.setValueAtTime(0.25, t);
+        g.gain.exponentialRampToValueAtTime(0.01, t + 0.7);
+
+        o.connect(g);
+        g.connect(audioCtx.destination);
+
+        o.start(t);
+        o.stop(t + 0.8);
+
+        i = (i + 1) % notes.length;
+
+        setTimeout(play, 800);
+    }
+
+    play();
+}
+
+/* success */
+function successSound(){
+    const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.2, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    for(let i=0;i<data.length;i++){
+        data[i] = Math.sin(i*0.05) * (1 - i/data.length);
+    }
+
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(audioCtx.destination);
+    src.start();
+}
+
+</script>
+
+</body>
+</html>
